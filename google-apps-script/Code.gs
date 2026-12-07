@@ -20,6 +20,40 @@ const COMMUNITY_ROOT_FOLDER_NAME = "PackAndFilm_Community_Shots";
 const COMMUNITY_MEDIA_SHEET_NAME = "Community_Media";
 const CUSTOMER_REVIEWS_SHEET_NAME = "Customer_Reviews";
 
+// Brand System Styling Tokens
+const BRAND_LAVENDER = typeof LAVENDER !== "undefined" ? LAVENDER : "#C9B8F0";
+const BRAND_INK = typeof INK !== "undefined" ? INK : "#1A1A2E";
+const BRAND_MUTED = typeof MUTED !== "undefined" ? MUTED : "#6B6B8A";
+const BRAND_BORDER = typeof BORDER_COLOR !== "undefined" ? BORDER_COLOR : "#E6E2F0";
+const BRAND_PURPLE = typeof PURPLE_ACCENT !== "undefined" ? PURPLE_ACCENT : "#553C9A";
+const BRAND_PEACH = typeof PEACH !== "undefined" ? PEACH : "#F5C6A8";
+
+const COMMUNITY_MEDIA_HEADERS = [
+  "Submission ID",
+  "Timestamp",
+  "Social Handle / Name",
+  "Camera Unit",
+  "Caption / Location",
+  "Consent Given",
+  "Status",
+  "Media Count",
+  "Drive File Links",
+  "Drive Folder URL"
+];
+const COMMUNITY_MEDIA_WIDTHS = [150, 150, 170, 220, 250, 120, 120, 110, 260, 230];
+
+const CUSTOMER_REVIEWS_HEADERS = [
+  "Review ID",
+  "Timestamp",
+  "Customer Name / Handle",
+  "Camera Unit",
+  "Rating",
+  "Highlight Tags",
+  "Suggestions / Feedback",
+  "Status"
+];
+const CUSTOMER_REVIEWS_WIDTHS = [150, 150, 170, 220, 100, 240, 300, 120];
+
 // ─────────────────────────────────────────────────────────────
 // 0. DATE, TIMEZONE, CONCURRENCY & AUDIT CORE UTILITIES
 // ─────────────────────────────────────────────────────────────
@@ -443,53 +477,211 @@ function getOrCreateCommunityRootFolder() {
 }
 
 /**
- * Retrieves or creates the Community_Media tracking sheet.
+ * Positions Community_Media and Customer_Reviews sheets immediately after Calendar Sync.
+ */
+function ensureCommunityTabsPosition(ss) {
+  if (!ss) ss = SpreadsheetApp.getActiveSpreadsheet();
+  const calSheet = ss.getSheetByName("Calendar Sync");
+  const commSheet = ss.getSheetByName(COMMUNITY_MEDIA_SHEET_NAME);
+  const revSheet = ss.getSheetByName(CUSTOMER_REVIEWS_SHEET_NAME);
+
+  if (!calSheet) return;
+
+  // Move Community_Media immediately after Calendar Sync
+  if (commSheet) {
+    const cIdx = calSheet.getIndex();
+    ss.setActiveSheet(commSheet);
+    ss.moveActiveSheet(commSheet.getIndex() < cIdx ? cIdx : cIdx + 1);
+  }
+
+  // Move Customer_Reviews immediately after Community_Media
+  if (revSheet && commSheet) {
+    const mIdx = commSheet.getIndex();
+    ss.setActiveSheet(revSheet);
+    ss.moveActiveSheet(revSheet.getIndex() < mIdx ? mIdx : mIdx + 1);
+  }
+}
+
+/**
+ * Applies the PackAndFilm brand styling system to Community_Media sheet.
+ */
+function formatCommunityMediaSheet(sheet, ss) {
+  if (!sheet) return;
+  if (!ss) ss = SpreadsheetApp.getActiveSpreadsheet();
+
+  ensureColumns(sheet, COMMUNITY_MEDIA_WIDTHS.length);
+  ensureRows(sheet, 50);
+
+  // 1. Tab Color & Navigation Pinning
+  sheet.setTabColor(BRAND_LAVENDER);
+  sheet.setFrozenRows(1);
+  sheet.setFrozenColumns(1);
+  sheet.setRowHeight(1, 36);
+
+  // 2. Set Generous Column Widths
+  COMMUNITY_MEDIA_WIDTHS.forEach(function (w, idx) {
+    sheet.setColumnWidth(idx + 1, w);
+  });
+
+  // 3. Style Header Row with PackAndFilm Brand Tokens
+  const header = sheet.getRange(1, 1, 1, COMMUNITY_MEDIA_HEADERS.length);
+  header.setBackground(BRAND_LAVENDER)
+    .setFontFamily("Poppins")
+    .setFontSize(10)
+    .setFontWeight("bold")
+    .setFontColor(BRAND_INK)
+    .setVerticalAlignment("middle")
+    .setHorizontalAlignment("center");
+  header.setBorder(true, true, true, true, true, true, BRAND_BORDER, SpreadsheetApp.BorderStyle.SOLID);
+  header.setBorder(null, null, true, null, null, null, BRAND_INK, SpreadsheetApp.BorderStyle.SOLID_MEDIUM);
+
+  // 4. Style Data Rows (if any exist)
+  const maxRows = Math.max(1, sheet.getMaxRows() - 1);
+  sheet.setRowHeights(2, maxRows, 32);
+
+  const dataRange = sheet.getRange(2, 1, maxRows, COMMUNITY_MEDIA_WIDTHS.length);
+  dataRange.setFontFamily("Inter")
+    .setFontSize(10)
+    .setFontColor(BRAND_INK)
+    .setVerticalAlignment("middle");
+  dataRange.setBorder(true, true, true, true, true, true, BRAND_BORDER, SpreadsheetApp.BorderStyle.SOLID);
+
+  // Column Alignments & Formatting
+  sheet.getRange(2, 1, maxRows, 1).setFontFamily("Poppins").setFontWeight("bold").setHorizontalAlignment("center"); // Col 1: Submission ID
+  sheet.getRange(2, 2, maxRows, 1).setHorizontalAlignment("center"); // Col 2: Timestamp
+  sheet.getRange(2, 3, maxRows, 1).setFontFamily("Poppins").setFontWeight("bold").setHorizontalAlignment("center"); // Col 3: Social Handle
+  sheet.getRange(2, 4, maxRows, 1).setHorizontalAlignment("center"); // Col 4: Camera Unit
+  sheet.getRange(2, 5, maxRows, 1).setHorizontalAlignment("left").setWrap(true); // Col 5: Caption
+  sheet.getRange(2, 6, maxRows, 1).setFontFamily("Poppins").setFontWeight("bold").setHorizontalAlignment("center"); // Col 6: Consent
+  sheet.getRange(2, 7, maxRows, 1).setFontFamily("Poppins").setFontWeight("bold").setFontSize(9).setHorizontalAlignment("center"); // Col 7: Status
+  sheet.getRange(2, 8, maxRows, 1).setHorizontalAlignment("center"); // Col 8: Media Count
+  sheet.getRange(2, 9, maxRows, 2).setFontSize(9).setFontColor(BRAND_MUTED).setHorizontalAlignment("left").setWrapStrategy(SpreadsheetApp.WrapStrategy.CLIP); // Cols 9-10: URLs
+
+  // Status Dropdown Data Validation
+  const statusRule = SpreadsheetApp.newDataValidation()
+    .requireValueInList(["new", "featured", "archived"], true)
+    .setAllowInvalid(false)
+    .build();
+  sheet.getRange(2, 7, maxRows, 1).setDataValidation(statusRule);
+
+  ensureCommunityTabsPosition(ss);
+}
+
+/**
+ * Applies the PackAndFilm brand styling system to Customer_Reviews sheet.
+ */
+function formatCustomerReviewsSheet(sheet, ss) {
+  if (!sheet) return;
+  if (!ss) ss = SpreadsheetApp.getActiveSpreadsheet();
+
+  ensureColumns(sheet, CUSTOMER_REVIEWS_WIDTHS.length);
+  ensureRows(sheet, 50);
+
+  // 1. Tab Color & Navigation Pinning
+  sheet.setTabColor(BRAND_PURPLE);
+  sheet.setFrozenRows(1);
+  sheet.setFrozenColumns(1);
+  sheet.setRowHeight(1, 36);
+
+  // 2. Set Generous Column Widths
+  CUSTOMER_REVIEWS_WIDTHS.forEach(function (w, idx) {
+    sheet.setColumnWidth(idx + 1, w);
+  });
+
+  // 3. Style Header Row with PackAndFilm Brand Tokens
+  const header = sheet.getRange(1, 1, 1, CUSTOMER_REVIEWS_HEADERS.length);
+  header.setBackground(BRAND_LAVENDER)
+    .setFontFamily("Poppins")
+    .setFontSize(10)
+    .setFontWeight("bold")
+    .setFontColor(BRAND_INK)
+    .setVerticalAlignment("middle")
+    .setHorizontalAlignment("center");
+  header.setBorder(true, true, true, true, true, true, BRAND_BORDER, SpreadsheetApp.BorderStyle.SOLID);
+  header.setBorder(null, null, true, null, null, null, BRAND_INK, SpreadsheetApp.BorderStyle.SOLID_MEDIUM);
+
+  // 4. Style Data Rows (if any exist)
+  const maxRows = Math.max(1, sheet.getMaxRows() - 1);
+  sheet.setRowHeights(2, maxRows, 32);
+
+  const dataRange = sheet.getRange(2, 1, maxRows, CUSTOMER_REVIEWS_WIDTHS.length);
+  dataRange.setFontFamily("Inter")
+    .setFontSize(10)
+    .setFontColor(BRAND_INK)
+    .setVerticalAlignment("middle");
+  dataRange.setBorder(true, true, true, true, true, true, BRAND_BORDER, SpreadsheetApp.BorderStyle.SOLID);
+
+  // Column Alignments & Formatting
+  sheet.getRange(2, 1, maxRows, 1).setFontFamily("Poppins").setFontWeight("bold").setHorizontalAlignment("center"); // Col 1: Review ID
+  sheet.getRange(2, 2, maxRows, 1).setHorizontalAlignment("center"); // Col 2: Timestamp
+  sheet.getRange(2, 3, maxRows, 1).setFontFamily("Poppins").setFontWeight("bold").setHorizontalAlignment("center"); // Col 3: Customer Name
+  sheet.getRange(2, 4, maxRows, 1).setHorizontalAlignment("center"); // Col 4: Camera Unit
+  sheet.getRange(2, 5, maxRows, 1).setFontFamily("Poppins").setFontWeight("bold").setHorizontalAlignment("center"); // Col 5: Rating
+  sheet.getRange(2, 6, maxRows, 1).setHorizontalAlignment("left").setWrap(true); // Col 6: Highlights
+  sheet.getRange(2, 7, maxRows, 1).setHorizontalAlignment("left").setWrap(true); // Col 7: Feedback
+  sheet.getRange(2, 8, maxRows, 1).setFontFamily("Poppins").setFontWeight("bold").setFontSize(9).setHorizontalAlignment("center"); // Col 8: Status
+
+  // Status Dropdown Data Validation
+  const statusRule = SpreadsheetApp.newDataValidation()
+    .requireValueInList(["new", "featured", "archived"], true)
+    .setAllowInvalid(false)
+    .build();
+  sheet.getRange(2, 8, maxRows, 1).setDataValidation(statusRule);
+
+  // Rating Dropdown Data Validation
+  const ratingRule = SpreadsheetApp.newDataValidation()
+    .requireValueInList(["5", "4", "3", "2", "1"], true)
+    .setAllowInvalid(false)
+    .build();
+  sheet.getRange(2, 5, maxRows, 1).setDataValidation(ratingRule);
+
+  ensureCommunityTabsPosition(ss);
+}
+
+/**
+ * Retrieves or creates the Community_Media tracking sheet, formatted and positioned after Calendar Sync.
  */
 function getOrCreateCommunityMediaSheet(ss) {
   let sheet = ss.getSheetByName(COMMUNITY_MEDIA_SHEET_NAME);
   if (!sheet) {
-    sheet = ss.insertSheet(COMMUNITY_MEDIA_SHEET_NAME);
-    const headers = [
-      "Submission ID",
-      "Timestamp",
-      "Social Handle / Name",
-      "Camera Unit",
-      "Caption / Location",
-      "Consent Given",
-      "Status",
-      "Media Count",
-      "Drive File Links",
-      "Drive Folder URL"
-    ];
-    sheet.appendRow(headers);
-    sheet.getRange(1, 1, 1, headers.length).setFontWeight("bold").setBackground("#EDE8FC");
-    sheet.setFrozenRows(1);
+    const calSheet = ss.getSheetByName("Calendar Sync");
+    const insertIdx = calSheet ? calSheet.getIndex() : ss.getNumSheets();
+    sheet = ss.insertSheet(COMMUNITY_MEDIA_SHEET_NAME, insertIdx);
+    sheet.appendRow(COMMUNITY_MEDIA_HEADERS);
   }
+  formatCommunityMediaSheet(sheet, ss);
   return sheet;
 }
 
 /**
- * Retrieves or creates the Customer_Reviews tracking sheet.
+ * Retrieves or creates the Customer_Reviews tracking sheet, formatted and positioned after Calendar Sync.
  */
 function getOrCreateCustomerReviewsSheet(ss) {
   let sheet = ss.getSheetByName(CUSTOMER_REVIEWS_SHEET_NAME);
   if (!sheet) {
-    sheet = ss.insertSheet(CUSTOMER_REVIEWS_SHEET_NAME);
-    const headers = [
-      "Review ID",
-      "Timestamp",
-      "Customer Name / Handle",
-      "Camera Unit",
-      "Rating",
-      "Highlight Tags",
-      "Suggestions / Feedback",
-      "Status"
-    ];
-    sheet.appendRow(headers);
-    sheet.getRange(1, 1, 1, headers.length).setFontWeight("bold").setBackground("#F0FFF4");
-    sheet.setFrozenRows(1);
+    const commSheet = ss.getSheetByName(COMMUNITY_MEDIA_SHEET_NAME);
+    const insertIdx = commSheet ? commSheet.getIndex() : ss.getNumSheets();
+    sheet = ss.insertSheet(CUSTOMER_REVIEWS_SHEET_NAME, insertIdx);
+    sheet.appendRow(CUSTOMER_REVIEWS_HEADERS);
   }
+  formatCustomerReviewsSheet(sheet, ss);
   return sheet;
+}
+
+/**
+ * Standalone 1-click function to format and position Community Media & Customer Reviews tabs.
+ * Run this in Apps Script Editor to instantly beautify existing sheets!
+ */
+function formatAndAlignCommunitySheets() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const commSheet = getOrCreateCommunityMediaSheet(ss);
+  const revSheet = getOrCreateCustomerReviewsSheet(ss);
+
+  formatCommunityMediaSheet(commSheet, ss);
+  formatCustomerReviewsSheet(revSheet, ss);
+  ensureCommunityTabsPosition(ss);
+
+  ss.toast("Community Media & Customer Reviews tabs styled & positioned after Calendar Sync!", "PackAndFilm System", 4);
 }
 
 /**
@@ -1762,6 +1954,21 @@ function doPost(e) {
         subfolder.getUrl()
       ]);
 
+      const commNewRow = commSheet.getLastRow();
+      commSheet.setRowHeight(commNewRow, 32);
+      commSheet.getRange(commNewRow, 1, 1, 10)
+        .setFontFamily("Inter").setFontSize(10).setFontColor(BRAND_INK).setVerticalAlignment("middle");
+      commSheet.getRange(commNewRow, 1).setFontFamily("Poppins").setFontWeight("bold").setHorizontalAlignment("center");
+      commSheet.getRange(commNewRow, 2).setHorizontalAlignment("center");
+      commSheet.getRange(commNewRow, 3).setFontFamily("Poppins").setFontWeight("bold").setHorizontalAlignment("center");
+      commSheet.getRange(commNewRow, 4).setHorizontalAlignment("center");
+      commSheet.getRange(commNewRow, 5).setHorizontalAlignment("left").setWrap(true);
+      commSheet.getRange(commNewRow, 6).setFontFamily("Poppins").setFontWeight("bold").setHorizontalAlignment("center");
+      commSheet.getRange(commNewRow, 7).setFontFamily("Poppins").setFontWeight("bold").setFontSize(9).setHorizontalAlignment("center");
+      commSheet.getRange(commNewRow, 8).setHorizontalAlignment("center");
+      commSheet.getRange(commNewRow, 9, 1, 2).setFontSize(9).setFontColor(BRAND_MUTED).setHorizontalAlignment("left").setWrapStrategy(SpreadsheetApp.WrapStrategy.CLIP);
+      commSheet.getRange(commNewRow, 1, 1, 10).setBorder(true, true, true, true, true, true, BRAND_BORDER, SpreadsheetApp.BorderStyle.SOLID);
+
       return ContentService.createTextOutput(JSON.stringify({
         status: "success",
         submissionId: submissionId,
@@ -1793,6 +2000,20 @@ function doPost(e) {
         feedbackText,
         "new"
       ]);
+
+      const revNewRow = revSheet.getLastRow();
+      revSheet.setRowHeight(revNewRow, 32);
+      revSheet.getRange(revNewRow, 1, 1, 8)
+        .setFontFamily("Inter").setFontSize(10).setFontColor(BRAND_INK).setVerticalAlignment("middle");
+      revSheet.getRange(revNewRow, 1).setFontFamily("Poppins").setFontWeight("bold").setHorizontalAlignment("center");
+      revSheet.getRange(revNewRow, 2).setHorizontalAlignment("center");
+      revSheet.getRange(revNewRow, 3).setFontFamily("Poppins").setFontWeight("bold").setHorizontalAlignment("center");
+      revSheet.getRange(revNewRow, 4).setHorizontalAlignment("center");
+      revSheet.getRange(revNewRow, 5).setFontFamily("Poppins").setFontWeight("bold").setHorizontalAlignment("center");
+      revSheet.getRange(revNewRow, 6).setHorizontalAlignment("left").setWrap(true);
+      revSheet.getRange(revNewRow, 7).setHorizontalAlignment("left").setWrap(true);
+      revSheet.getRange(revNewRow, 8).setFontFamily("Poppins").setFontWeight("bold").setFontSize(9).setHorizontalAlignment("center");
+      revSheet.getRange(revNewRow, 1, 1, 8).setBorder(true, true, true, true, true, true, BRAND_BORDER, SpreadsheetApp.BorderStyle.SOLID);
 
       return ContentService.createTextOutput(JSON.stringify({
         status: "success",

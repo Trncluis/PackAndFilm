@@ -611,6 +611,13 @@ function formatAndBeautifyWorkbook() {
     .build();
   aSheet.getRange(2, 11, maxARows, 1).setDataValidation(auditStatusRule);
 
+  // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  // 6. COMMUNITY MEDIA & CUSTOMER REVIEWS TABS
+  // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  if (typeof formatAndAlignCommunitySheets === "function") {
+    formatAndAlignCommunitySheets();
+  }
+
   SpreadsheetApp.getActiveSpreadsheet().toast("Workbook successfully beautified & aligned!", "PackAndFilm System", 4);
 }
 

@@ -6,6 +6,7 @@ interface LiveCameraSnapshotModalProps {
   title?: string;
   subtitle?: string;
   instruction?: string;
+  mode?: 'selfie' | 'document';
   onCapture: (base64DataUrl: string) => void;
   onClose: () => void;
   onFallbackUpload?: () => void;
@@ -16,6 +17,7 @@ export const LiveCameraSnapshotModal: React.FC<LiveCameraSnapshotModalProps> = (
   title = 'Take Live Verification Photo',
   subtitle = 'Hold your Valid IDs and Handwritten Slip clearly in frame',
   instruction = 'Position your face in the center, and hold your IDs and authorization slip steadily next to you.',
+  mode = 'selfie',
   onCapture,
   onClose,
   onFallbackUpload,
@@ -49,12 +51,16 @@ export const LiveCameraSnapshotModal: React.FC<LiveCameraSnapshotModalProps> = (
 
     try {
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        throw new Error('Camera access is not supported by your browser. Please upload a photo instead.');
+        throw new Error(
+          onFallbackUpload
+            ? 'Camera access is not supported by your browser. Please upload a photo instead.'
+            : 'Camera access is not supported by your browser. Please use a mobile device or browser with camera support for live verification.'
+        );
       }
 
       const stream = await navigator.mediaDevices.getUserMedia({
         video: {
-          facingMode: 'user',
+          facingMode: mode === 'document' ? 'environment' : 'user',
           width: { ideal: 1280 },
           height: { ideal: 720 },
         },
@@ -69,18 +75,22 @@ export const LiveCameraSnapshotModal: React.FC<LiveCameraSnapshotModalProps> = (
       setCameraState('ready');
     } catch (err: unknown) {
       console.warn('Camera access error:', err);
-      let msg = 'Could not access camera. Please allow camera permissions in your browser or upload a file.';
+      let msg = onFallbackUpload
+        ? 'Could not access camera. Please allow camera permissions in your browser or upload a file.'
+        : 'Camera access is required for live verification. Please allow camera permissions in your browser settings and try again.';
       if (err instanceof DOMException) {
         if (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError') {
           msg = 'Camera permission was denied. Please allow camera access in your browser settings to verify liveness.';
         } else if (err.name === 'NotFoundError' || err.name === 'DevicesNotFoundError') {
-          msg = 'No camera device found on this system. Please upload a photo from your device instead.';
+          msg = onFallbackUpload
+            ? 'No camera device found on this system. Please upload a photo from your device instead.'
+            : 'No camera device found on this system. Please complete verification on a device with a working camera.';
         }
       }
       setErrorMessage(msg);
       setCameraState('error');
     }
-  }, [stopStream]);
+  }, [stopStream, mode, onFallbackUpload]);
 
   // Effect: start camera when modal opens, stop when closes
   useEffect(() => {
@@ -109,16 +119,18 @@ export const LiveCameraSnapshotModal: React.FC<LiveCameraSnapshotModalProps> = (
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    // Mirror the image to match the natural selfie view
-    ctx.translate(canvas.width, 0);
-    ctx.scale(-1, 1);
+    // Mirror only for selfie mode; keep document text readable
+    if (mode === 'selfie') {
+      ctx.translate(canvas.width, 0);
+      ctx.scale(-1, 1);
+    }
     ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
 
     const dataUrl = canvas.toDataURL('image/jpeg', 0.92);
     setCapturedImage(dataUrl);
     setCameraState('captured');
     stopStream();
-  }, [stopStream]);
+  }, [stopStream, mode]);
 
   // Take photo with optional 3-second countdown
   const handleSnapWithCountdown = (useTimer = false) => {
@@ -266,7 +278,9 @@ export const LiveCameraSnapshotModal: React.FC<LiveCameraSnapshotModalProps> = (
               autoPlay
               playsInline
               muted
-              className={`w-full h-full object-cover transform -scale-x-100 transition-opacity duration-300 pointer-events-none ${
+              className={`w-full h-full object-cover transition-opacity duration-300 pointer-events-none ${
+                mode === 'selfie' ? 'transform -scale-x-100 ' : ''
+              }${
                 cameraState === 'ready' ? 'opacity-100 relative z-10' : 'opacity-0 absolute hidden'
               }`}
             />
@@ -280,23 +294,32 @@ export const LiveCameraSnapshotModal: React.FC<LiveCameraSnapshotModalProps> = (
                     Live Viewfinder
                   </span>
                   <span className="text-[10px] font-semibold text-white/80 bg-black/40 px-2 py-0.5 rounded-full backdrop-blur-xs">
-                    Natural Mirror
+                    {mode === 'document' ? 'Readable Orientation' : 'Natural Mirror'}
                   </span>
                 </div>
 
-                {/* Face & ID Framing Target Guides */}
-                <div className="relative flex-1 flex items-center justify-center my-2">
-                  {/* Face Oval Guide */}
-                  <div className="w-32 h-44 sm:w-40 sm:h-52 rounded-full border-2 border-dashed border-white/60 shadow-[0_0_15px_rgba(255,255,255,0.2)] flex items-center justify-center">
-                    <span className="text-[10px] font-bold text-white/70 bg-black/40 px-2 py-0.5 rounded-full backdrop-blur-xs">
-                      Your Face Here
-                    </span>
+                {mode === 'document' ? (
+                  <div className="relative flex-1 flex items-center justify-center my-2 px-4">
+                    <div className="w-full max-w-sm h-40 sm:h-48 rounded-2xl border-2 border-dashed border-white/75 shadow-[0_0_15px_rgba(255,255,255,0.18)] flex items-center justify-center">
+                      <span className="text-[10px] font-bold text-white/85 bg-black/50 px-3 py-1 rounded-full backdrop-blur-xs">
+                        Align ID / Paper Inside Frame
+                      </span>
+                    </div>
                   </div>
-                  {/* ID Card Guide Corner Badges */}
-                  <div className="absolute right-4 bottom-2 px-2.5 py-1 rounded-lg border border-dashed border-white/70 bg-black/50 text-[10px] text-white font-bold flex items-center gap-1 backdrop-blur-xs">
-                    <span>💳 Hold IDs & Slip Here</span>
+                ) : (
+                  <div className="relative flex-1 flex items-center justify-center my-2">
+                    {/* Face Oval Guide */}
+                    <div className="w-32 h-44 sm:w-40 sm:h-52 rounded-full border-2 border-dashed border-white/60 shadow-[0_0_15px_rgba(255,255,255,0.2)] flex items-center justify-center">
+                      <span className="text-[10px] font-bold text-white/70 bg-black/40 px-2 py-0.5 rounded-full backdrop-blur-xs">
+                        Your Face Here
+                      </span>
+                    </div>
+                    {/* ID Card Guide Corner Badges */}
+                    <div className="absolute right-4 bottom-2 px-2.5 py-1 rounded-lg border border-dashed border-white/70 bg-black/50 text-[10px] text-white font-bold flex items-center gap-1 backdrop-blur-xs">
+                      <span>💳 Hold IDs & Slip Here</span>
+                    </div>
                   </div>
-                </div>
+                )}
 
                 <div className="text-center">
                   <span className="text-[10px] font-medium text-white/90 bg-black/60 px-3 py-1 rounded-full backdrop-blur-xs">

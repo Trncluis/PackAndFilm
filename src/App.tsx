@@ -406,9 +406,15 @@ export default function App() {
     title: string;
     subtitle: string;
     instruction: string;
+    mode?: 'selfie' | 'document';
     nameField?: 'id1Name' | 'id1BackName' | 'id2Name' | 'id2BackName';
   } | null>(null);
   const mobileSelfieCameraInputRef = useRef<HTMLInputElement>(null);
+  const mobileDocCameraInputRef = useRef<HTMLInputElement>(null);
+  const mobileCameraTargetRef = useRef<{
+    fieldKey: keyof BookingState;
+    nameField?: 'id1Name' | 'id1BackName' | 'id2Name' | 'id2BackName';
+  } | null>(null);
 
   // Prevent background scroll-chaining and repaint cycles when any popup overlay is open
   useEffect(() => {
@@ -1558,19 +1564,23 @@ export default function App() {
     showToast('Photo captured successfully!', 'success');
   };
 
-  // Open Live Camera Handler (with mobile native camera fallback)
+  // Open Live Camera Handler (Desktop WebRTC modal or Mobile OS native camera)
   const handleOpenLiveCamera = (
     fieldKey: keyof BookingState,
     title: string,
     subtitle: string,
     instruction: string,
+    mode: 'selfie' | 'document' = 'selfie',
     nameField?: 'id1Name' | 'id1BackName' | 'id2Name' | 'id2BackName'
   ) => {
     const isMobile = typeof navigator !== 'undefined' && /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
-    if (isMobile && fieldKey === 'selfieWithIdsFile' && mobileSelfieCameraInputRef.current) {
-      mobileSelfieCameraInputRef.current.click();
+    const mobileInput = mode === 'selfie' ? mobileSelfieCameraInputRef.current : mobileDocCameraInputRef.current;
+    if (isMobile && mobileInput) {
+      mobileCameraTargetRef.current = { fieldKey, nameField };
+      mobileInput.value = '';
+      mobileInput.click();
     } else {
-      setLiveCameraTarget({ fieldKey, title, subtitle, instruction, nameField });
+      setLiveCameraTarget({ fieldKey, title, subtitle, instruction, mode, nameField });
     }
   };
 
@@ -3721,7 +3731,7 @@ export default function App() {
                         <span>1A. {booking.isStudentExemption ? 'Valid Student ID (Front & Back)' : 'Primary Valid Government ID (Front & Back)'}</span>
                         <span className="text-red-500 font-bold">*</span>
                         {(booking.id1File && (booking.isStudentExemption || booking.id1BackFile)) && (
-                          <span className="text-[10px] font-bold text-[#38A169] bg-[#E8F7F1] px-1.5 py-0.5 rounded">Uploaded ✓</span>
+                          <span className="text-[10px] font-bold text-[#38A169] bg-[#E8F7F1] px-1.5 py-0.5 rounded">Captured ✓</span>
                         )}
                       </span>
                       <div className="w-full sm:w-56" data-field-key="id1Type">
@@ -3749,27 +3759,32 @@ export default function App() {
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
-                      {/* Front Upload */}
+                      {/* Front Live Capture */}
                       <div data-field-key="id1File">
-                        <label className={`cursor-pointer w-full px-3 py-2 rounded-xl border-2 text-xs font-bold transition-colors flex items-center justify-center gap-1.5 shadow-xs ${validationErrors.id1File
-                          ? 'bg-[#FFF5F5] border-red-400 text-red-600 ring-2 ring-red-100'
-                          : 'bg-[#FAFAF7] border-[#C9B8F0] text-[#6B46C1] hover:bg-[#EDE8FC]'
-                          }`}>
-                          <Upload className="w-3.5 h-3.5" />
+                        <button
+                          type="button"
+                          onClick={() => handleOpenLiveCamera(
+                            'id1File',
+                            'Take Live Primary ID (Front)',
+                            'Hold the front of your Primary ID clearly in frame',
+                            'Place your ID in good lighting so your photo and all text are sharp and readable.',
+                            'document',
+                            'id1Name'
+                          )}
+                          className={`cursor-pointer w-full px-3 py-2 rounded-xl border-2 text-xs font-bold transition-colors flex items-center justify-center gap-1.5 shadow-xs ${validationErrors.id1File
+                            ? 'bg-[#FFF5F5] border-red-400 text-red-600 ring-2 ring-red-100'
+                            : 'bg-[#FAFAF7] border-[#C9B8F0] text-[#6B46C1] hover:bg-[#EDE8FC]'
+                            }`}
+                        >
+                          <Camera className="w-3.5 h-3.5 shrink-0" />
                           <span className="truncate flex items-center gap-1">
-                            <span>{booking.id1File ? 'Change Front Photo' : 'Upload Front Photo'}</span>
+                            <span>{booking.id1File ? 'Retake Front Photo' : 'Take Live Front Photo'}</span>
                             <span className="text-red-500 font-bold">*</span>
                           </span>
-                          <input
-                            type="file"
-                            accept="image/*,application/pdf"
-                            className="hidden"
-                            onChange={(e) => handleRealFileUpload(e, 'id1File', 'id1Name')}
-                          />
-                        </label>
+                        </button>
                         {booking.id1File && (
                           <div className="flex items-center justify-between text-[11px] pt-1 px-1">
-                            <span className="text-[#38A169] font-bold truncate max-w-[150px]">{booking.id1Name || 'Front Attached'}</span>
+                            <span className="text-[#38A169] font-bold truncate max-w-[150px]">{booking.id1Name || 'Front Captured'}</span>
                             <button
                               type="button"
                               onClick={() => handleRemoveFile('id1File', 'id1Name')}
@@ -3786,27 +3801,32 @@ export default function App() {
                         )}
                       </div>
 
-                      {/* Back Upload */}
+                      {/* Back Live Capture */}
                       <div data-field-key="id1BackFile">
-                        <label className={`cursor-pointer w-full px-3 py-2 rounded-xl border-2 text-xs font-bold transition-colors flex items-center justify-center gap-1.5 shadow-xs ${validationErrors.id1BackFile
-                          ? 'bg-[#FFF5F5] border-red-400 text-red-600 ring-2 ring-red-100'
-                          : 'bg-[#FAFAF7] border-[#C9B8F0] text-[#6B46C1] hover:bg-[#EDE8FC]'
-                          }`}>
-                          <Upload className="w-3.5 h-3.5" />
+                        <button
+                          type="button"
+                          onClick={() => handleOpenLiveCamera(
+                            'id1BackFile',
+                            'Take Live Primary ID (Back)',
+                            'Hold the back of your Primary ID clearly in frame',
+                            'Ensure the back details, address, and signature are sharp and readable.',
+                            'document',
+                            'id1BackName'
+                          )}
+                          className={`cursor-pointer w-full px-3 py-2 rounded-xl border-2 text-xs font-bold transition-colors flex items-center justify-center gap-1.5 shadow-xs ${validationErrors.id1BackFile
+                            ? 'bg-[#FFF5F5] border-red-400 text-red-600 ring-2 ring-red-100'
+                            : 'bg-[#FAFAF7] border-[#C9B8F0] text-[#6B46C1] hover:bg-[#EDE8FC]'
+                            }`}
+                        >
+                          <Camera className="w-3.5 h-3.5 shrink-0" />
                           <span className="truncate flex items-center gap-1">
-                            <span>{booking.id1BackFile ? 'Change Back Photo' : 'Upload Back Photo'}</span>
+                            <span>{booking.id1BackFile ? 'Retake Back Photo' : 'Take Live Back Photo'}</span>
                             <span className="text-red-500 font-bold">*</span>
                           </span>
-                          <input
-                            type="file"
-                            accept="image/*,application/pdf"
-                            className="hidden"
-                            onChange={(e) => handleRealFileUpload(e, 'id1BackFile', 'id1BackName')}
-                          />
-                        </label>
+                        </button>
                         {booking.id1BackFile && (
                           <div className="flex items-center justify-between text-[11px] pt-1 px-1">
-                            <span className="text-[#38A169] font-bold truncate max-w-[150px]">{booking.id1BackName || 'Back Attached'}</span>
+                            <span className="text-[#38A169] font-bold truncate max-w-[150px]">{booking.id1BackName || 'Back Captured'}</span>
                             <button
                               type="button"
                               onClick={() => handleRemoveFile('id1BackFile', 'id1BackName')}
@@ -3833,7 +3853,9 @@ export default function App() {
                         <span>1B. {booking.isStudentExemption ? 'Current Certificate of Registration (COR)' : 'Secondary Valid ID (Front & Back)'}</span>
                         <span className="text-red-500 font-bold">*</span>
                         {(booking.id2File && (booking.isStudentExemption || booking.id2BackFile)) && (
-                          <span className="text-[10px] font-bold text-[#38A169] bg-[#E8F7F1] px-1.5 py-0.5 rounded">Uploaded ✓</span>
+                          <span className="text-[10px] font-bold text-[#38A169] bg-[#E8F7F1] px-1.5 py-0.5 rounded">
+                            {booking.isStudentExemption ? 'Uploaded ✓' : 'Captured ✓'}
+                          </span>
                         )}
                       </span>
                       {booking.isStudentExemption ? (
@@ -3902,27 +3924,32 @@ export default function App() {
                       </div>
                     ) : (
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
-                        {/* Front Upload */}
+                        {/* Front Live Capture */}
                         <div data-field-key="id2File">
-                          <label className={`cursor-pointer w-full px-3 py-2 rounded-xl border-2 text-xs font-bold transition-colors flex items-center justify-center gap-1.5 shadow-xs ${validationErrors.id2File
-                            ? 'bg-[#FFF5F5] border-red-400 text-red-600 ring-2 ring-red-100'
-                            : 'bg-[#FAFAF7] border-[#F5C6A8] text-[#DD6B20] hover:bg-[#FEF0E7]'
-                            }`}>
-                            <Upload className="w-3.5 h-3.5" />
+                          <button
+                            type="button"
+                            onClick={() => handleOpenLiveCamera(
+                              'id2File',
+                              'Take Live Secondary ID (Front)',
+                              'Hold the front of your Secondary ID clearly in frame',
+                              'Place your secondary ID in good lighting so your name and details are readable.',
+                              'document',
+                              'id2Name'
+                            )}
+                            className={`cursor-pointer w-full px-3 py-2 rounded-xl border-2 text-xs font-bold transition-colors flex items-center justify-center gap-1.5 shadow-xs ${validationErrors.id2File
+                              ? 'bg-[#FFF5F5] border-red-400 text-red-600 ring-2 ring-red-100'
+                              : 'bg-[#FAFAF7] border-[#F5C6A8] text-[#DD6B20] hover:bg-[#FEF0E7]'
+                              }`}
+                          >
+                            <Camera className="w-3.5 h-3.5 shrink-0" />
                             <span className="truncate flex items-center gap-1">
-                              <span>{booking.id2File ? 'Change Front Photo' : 'Upload Secondary Front'}</span>
+                              <span>{booking.id2File ? 'Retake Secondary Front' : 'Take Live Secondary Front'}</span>
                               <span className="text-red-500 font-bold">*</span>
                             </span>
-                            <input
-                              type="file"
-                              accept="image/*,application/pdf"
-                              className="hidden"
-                              onChange={(e) => handleRealFileUpload(e, 'id2File', 'id2Name')}
-                            />
-                          </label>
+                          </button>
                           {booking.id2File && (
                             <div className="flex items-center justify-between text-[11px] pt-1 px-1">
-                              <span className="text-[#38A169] font-bold truncate max-w-[150px]">{booking.id2Name || 'Front Attached'}</span>
+                              <span className="text-[#38A169] font-bold truncate max-w-[150px]">{booking.id2Name || 'Front Captured'}</span>
                               <button
                                 type="button"
                                 onClick={() => handleRemoveFile('id2File', 'id2Name')}
@@ -3939,27 +3966,32 @@ export default function App() {
                           )}
                         </div>
 
-                        {/* Back Upload */}
+                        {/* Back Live Capture */}
                         <div data-field-key="id2BackFile">
-                          <label className={`cursor-pointer w-full px-3 py-2 rounded-xl border-2 text-xs font-bold transition-colors flex items-center justify-center gap-1.5 shadow-xs ${validationErrors.id2BackFile
-                            ? 'bg-[#FFF5F5] border-red-400 text-red-600 ring-2 ring-red-100'
-                            : 'bg-[#FAFAF7] border-[#F5C6A8] text-[#DD6B20] hover:bg-[#FEF0E7]'
-                            }`}>
-                            <Upload className="w-3.5 h-3.5" />
+                          <button
+                            type="button"
+                            onClick={() => handleOpenLiveCamera(
+                              'id2BackFile',
+                              'Take Live Secondary ID (Back)',
+                              'Hold the back of your Secondary ID clearly in frame',
+                              'Ensure the back of your secondary ID is sharp and readable.',
+                              'document',
+                              'id2BackName'
+                            )}
+                            className={`cursor-pointer w-full px-3 py-2 rounded-xl border-2 text-xs font-bold transition-colors flex items-center justify-center gap-1.5 shadow-xs ${validationErrors.id2BackFile
+                              ? 'bg-[#FFF5F5] border-red-400 text-red-600 ring-2 ring-red-100'
+                              : 'bg-[#FAFAF7] border-[#F5C6A8] text-[#DD6B20] hover:bg-[#FEF0E7]'
+                              }`}
+                          >
+                            <Camera className="w-3.5 h-3.5 shrink-0" />
                             <span className="truncate flex items-center gap-1">
-                              <span>{booking.id2BackFile ? 'Change Back Photo' : 'Upload Secondary Back'}</span>
+                              <span>{booking.id2BackFile ? 'Retake Secondary Back' : 'Take Live Secondary Back'}</span>
                               <span className="text-red-500 font-bold">*</span>
                             </span>
-                            <input
-                              type="file"
-                              accept="image/*,application/pdf"
-                              className="hidden"
-                              onChange={(e) => handleRealFileUpload(e, 'id2BackFile', 'id2BackName')}
-                            />
-                          </label>
+                          </button>
                           {booking.id2BackFile && (
                             <div className="flex items-center justify-between text-[11px] pt-1 px-1">
-                              <span className="text-[#38A169] font-bold truncate max-w-[150px]">{booking.id2BackName || 'Back Attached'}</span>
+                              <span className="text-[#38A169] font-bold truncate max-w-[150px]">{booking.id2BackName || 'Back Captured'}</span>
                               <button
                                 type="button"
                                 onClick={() => handleRemoveFile('id2BackFile', 'id2BackName')}
@@ -3986,38 +4018,42 @@ export default function App() {
                       <span className="text-xs font-bold text-[#1A1A2E] flex items-center gap-1">
                         <span>1C. Handwritten Authorization Paper Photo with IDs</span>
                         <span className="text-red-500 font-bold">*</span>
-                        {booking.authorizationSlipFile && <span className="text-[10px] font-bold text-[#38A169] bg-[#E8F7F1] px-1.5 py-0.5 rounded">Uploaded ✓</span>}
+                        {booking.authorizationSlipFile && <span className="text-[10px] font-bold text-[#38A169] bg-[#E8F7F1] px-1.5 py-0.5 rounded">Captured ✓</span>}
                       </span>
                       <span className="text-[10px] text-[#553C9A] font-extrabold bg-[#EDE8FC] px-2 py-0.5 rounded">
                         Required
                       </span>
                     </div>
                     <p className="text-[11px] text-[#6B6B8A]">
-                      Write the date, 3 specimen signatures, and <strong>&quot;For Pack and Film Camera Rental purposes only&quot;</strong> on a paper and take a photo together with your IDs.
+                      Write the date, 3 specimen signatures, and <strong>&quot;For Pack and Film Camera Rental purposes only&quot;</strong> on a paper and take a live photo together with your IDs.
                     </p>
                     <div className="flex flex-wrap items-center gap-2 pt-1">
-                      <label className={`cursor-pointer px-3.5 py-2 rounded-xl border-2 text-xs font-bold transition-colors inline-flex items-center gap-1.5 shadow-xs ${validationErrors.authorizationSlipFile
-                        ? 'bg-[#FFF5F5] border-red-400 text-red-600 ring-2 ring-red-100'
-                        : 'bg-[#FAFAF7] border-[#A8DBC8] text-[#234E52] hover:bg-[#E8F7F1]'
-                        }`}>
-                        <FileCheck className="w-3.5 h-3.5" />
+                      <button
+                        type="button"
+                        onClick={() => handleOpenLiveCamera(
+                          'authorizationSlipFile',
+                          'Take Live Authorization Paper Photo',
+                          'Place your handwritten slip together with your 2 Valid IDs in frame',
+                          'Ensure the date, 3 specimen signatures, statement, and IDs are sharp and readable.',
+                          'document'
+                        )}
+                        className={`cursor-pointer px-3.5 py-2 rounded-xl border-2 text-xs font-bold transition-colors inline-flex items-center gap-1.5 shadow-xs ${validationErrors.authorizationSlipFile
+                          ? 'bg-[#FFF5F5] border-red-400 text-red-600 ring-2 ring-red-100'
+                          : 'bg-[#FAFAF7] border-[#A8DBC8] text-[#234E52] hover:bg-[#E8F7F1]'
+                          }`}
+                      >
+                        <Camera className="w-3.5 h-3.5 shrink-0" />
                         <span className="flex items-center gap-1">
-                          <span>{booking.authorizationSlipFile ? 'Change Slip Photo' : 'Upload Paper Photo with IDs'}</span>
+                          <span>{booking.authorizationSlipFile ? 'Retake Live Paper Photo' : 'Take Live Paper Photo with IDs'}</span>
                           <span className="text-red-500 font-bold">*</span>
                         </span>
-                        <input
-                          type="file"
-                          accept="image/*,application/pdf"
-                          className="hidden"
-                          onChange={(e) => handleRealFileUpload(e, 'authorizationSlipFile')}
-                        />
-                      </label>
+                      </button>
 
                       {booking.authorizationSlipFile && (
                         <div className="flex items-center gap-2 text-xs">
                           <span className="text-[#38A169] font-bold flex items-center gap-1">
                             <CheckCircle2 className="w-4 h-4" />
-                            <span>Slip Attached</span>
+                            <span>Slip Captured</span>
                           </span>
                           <button
                             type="button"
@@ -4044,7 +4080,7 @@ export default function App() {
                       <span className="text-xs font-bold text-[#1A1A2E] flex items-center gap-1">
                         <span>1D. Selfie Holding Your 2 Valid IDs &amp; Paper</span>
                         <span className="text-red-500 font-bold">*</span>
-                        {booking.selfieWithIdsFile && <span className="text-[10px] font-bold text-[#38A169] bg-[#E8F7F1] px-1.5 py-0.5 rounded">Uploaded ✓</span>}
+                        {booking.selfieWithIdsFile && <span className="text-[10px] font-bold text-[#38A169] bg-[#E8F7F1] px-1.5 py-0.5 rounded">Captured ✓</span>}
                       </span>
                       <span className="text-[10px] text-[#553C9A] font-extrabold bg-[#EDE8FC] px-2 py-0.5 rounded">
                         Required
@@ -4061,7 +4097,8 @@ export default function App() {
                           'selfieWithIdsFile',
                           'Take Live Selfie with IDs',
                           'Hold your 2 Valid IDs and Handwritten Slip clearly in frame',
-                          'Position your face in the oval guide and hold both IDs and the slip steadily.'
+                          'Position your face in the oval guide and hold both IDs and the slip steadily.',
+                          'selfie'
                         )}
                         className={`cursor-pointer px-3.5 py-2 rounded-xl border-2 text-xs font-bold transition-colors inline-flex items-center gap-1.5 shadow-xs ${validationErrors.selfieWithIdsFile
                           ? 'bg-[#FFF5F5] border-red-400 text-red-600 ring-2 ring-red-100'
@@ -4074,18 +4111,6 @@ export default function App() {
                           <span className="text-red-500 font-bold">*</span>
                         </span>
                       </button>
-
-                      {/* Hidden fallback file input (triggered strictly from modal when camera is unavailable) */}
-                      <input
-                        id="file-input-selfieWithIdsFile"
-                        type="file"
-                        accept="image/*,application/pdf"
-                        className="hidden"
-                        onChange={(e) => {
-                          handleRealFileUpload(e, 'selfieWithIdsFile');
-                          clearFieldError('selfieWithIdsFile');
-                        }}
-                      />
 
                       {booking.selfieWithIdsFile && (
                         <div className="flex items-center gap-2 text-xs">
@@ -6168,28 +6193,33 @@ export default function App() {
         title={liveCameraTarget?.title}
         subtitle={liveCameraTarget?.subtitle}
         instruction={liveCameraTarget?.instruction}
+        mode={liveCameraTarget?.mode}
         onCapture={handleLiveCameraCapture}
         onClose={() => setLiveCameraTarget(null)}
-        onFallbackUpload={() => {
-          if (liveCameraTarget) {
-            const fieldKey = String(liveCameraTarget.fieldKey);
-            const input = document.getElementById(`file-input-${fieldKey}`) as HTMLInputElement
-              || document.querySelector<HTMLInputElement>(`[data-field-key="${fieldKey}"] input[type="file"]`);
-            if (input) {
-              input.click();
-            }
-          }
-        }}
       />
 
-      {/* Hidden Mobile Native Camera Input (Triggers instant OS front camera on iOS/Android) */}
+      {/* Hidden Mobile Native Camera Inputs (Front for selfie, Rear for IDs/paper) */}
       <input
         ref={mobileSelfieCameraInputRef}
         type="file"
         accept="image/*"
         capture="user"
         className="hidden"
-        onChange={(e) => handleRealFileUpload(e, 'selfieWithIdsFile')}
+        onChange={(e) => {
+          const target = mobileCameraTargetRef.current;
+          if (target) handleRealFileUpload(e, target.fieldKey, target.nameField);
+        }}
+      />
+      <input
+        ref={mobileDocCameraInputRef}
+        type="file"
+        accept="image/*"
+        capture="environment"
+        className="hidden"
+        onChange={(e) => {
+          const target = mobileCameraTargetRef.current;
+          if (target) handleRealFileUpload(e, target.fieldKey, target.nameField);
+        }}
       />
 
       {/* Floating Quick Rent Pill (Gracefully fades in when scrolling past Hero) */}
